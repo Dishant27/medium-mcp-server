@@ -19,7 +19,7 @@ export interface CreatePostParams {
  */
 class MediumClient {
   private auth: MediumAuth;
-  private baseUrl = 'https://api.medium.com/v1';
+  private baseUrl = process.env.MEDIUM_API_BASE_URL ?? 'https://api.medium.com/v1'; // override is for tests
   private userId: string | null = null;
 
   constructor(auth: MediumAuth) {

@@ -55,6 +55,10 @@ MEDIUM_INTEGRATION_TOKEN=your_existing_integration_token
 
 Then ask things like "Create a Medium draft titled ... from this markdown" and review the draft on Medium before publishing.
 
+### Confirm before publish
+
+`publish-article` saves a **draft** unless you ask for `public` or `unlisted`. When you do, the server asks the client to show you a confirmation prompt ([MCP elicitation](https://modelcontextprotocol.io/specification/2025-06-18/client/elicitation)) and only publishes if you say yes. If you decline, or your client doesn't support elicitation, the post is saved as a draft instead, so nothing goes public without a human answering.
+
 ## No token? Alternatives
 
 - Write to markdown files and import them with Medium's [import tool](https://medium.com/p/import), which also sets the canonical link.

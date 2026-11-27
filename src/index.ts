@@ -18,6 +18,74 @@ async function run(label: string, fn: () => Promise<unknown>): Promise<CallToolR
   }
 }
 
+type PublishArgs = Parameters<MediumClient['createPost']>[0];
+
+/**
+ * Human checkpoint for anything that leaves the draft stage.
+ * - draft: no confirmation needed, nothing is visible to readers.
+ * - public/unlisted + client supports elicitation: ask the user to confirm.
+ * - public/unlisted + no elicitation support: fall back to a draft and say so,
+ *   so a client that can't ask the user never publishes by accident.
+ */
+async function publishWithConfirmation(server: McpServer, client: MediumClient, args: PublishArgs): Promise<CallToolResult> {
+  const requested = args.publishStatus ?? 'draft';
+  if (requested === 'draft') {
+    return run('publish-article', () => client.createPost(args));
+  }
+
+  const supportsElicitation = Boolean(server.server.getClientCapabilities()?.elicitation);
+  if (!supportsElicitation) {
+    const result = await run('publish-article', () => client.createPost({ ...args, publishStatus: 'draft' }));
+    if (!result.isError) {
+      result.content.push({
+        type: 'text',
+        text:
+          `Note: "${requested}" was requested, but this client can't ask you to confirm, so the post was saved as a draft. ` +
+          'Review it on Medium and publish it there.'
+      });
+    }
+    return result;
+  }
+
+  let answer;
+  try {
+    answer = await server.server.elicitInput({
+      mode: 'form',
+      message: `Publish "${args.title}" on Medium as ${requested}? It will be visible to readers.`,
+      requestedSchema: {
+        type: 'object',
+        properties: {
+          confirm: { type: 'boolean', title: `Yes, publish as ${requested}`, default: false }
+        },
+        required: ['confirm']
+      }
+    });
+  } catch (error: any) {
+    // Elicitation failed (client error or timeout): never publish without an answer.
+    const result = await run('publish-article', () => client.createPost({ ...args, publishStatus: 'draft' }));
+    if (!result.isError) {
+      result.content.push({
+        type: 'text',
+        text: `Note: confirmation failed (${error.message}), so the post was saved as a draft instead of being published.`
+      });
+    }
+    return result;
+  }
+
+  if (answer.action === 'accept' && answer.content?.confirm === true) {
+    return run('publish-article', () => client.createPost(args));
+  }
+
+  const result = await run('publish-article', () => client.createPost({ ...args, publishStatus: 'draft' }));
+  if (!result.isError) {
+    result.content.push({
+      type: 'text',
+      text: 'Publishing was not confirmed, so the post was saved as a draft. Nothing was published.'
+    });
+  }
+  return result;
+}
+
 async function main() {
   const client = new MediumClient(new MediumAuth());
   const server = new McpServer({ name: 'medium-mcp-server', version: '1.1.0' });
@@ -39,7 +107,8 @@ async function main() {
     {
       title: 'Create post',
       description:
-        'Create a Medium post (as a draft by default) on your profile or in a publication you can write to',
+        'Create a Medium post (as a draft by default) on your profile or in a publication you can write to. ' +
+        'Asking for public or unlisted prompts the user to confirm first; clients that cannot prompt get a draft.',
       inputSchema: {
         title: z.string().min(1).describe('Post title'),
         content: z.string().min(1).describe('Post body'),
@@ -50,7 +119,7 @@ async function main() {
         canonicalUrl: z.string().url().optional().describe('Original URL if cross-posting')
       }
     },
-    async (args) => run('publish-article', () => client.createPost(args))
+    async (args) => publishWithConfirmation(server, client, args)
   );
 
   await server.connect(new StdioServerTransport());
