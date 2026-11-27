@@ -8,6 +8,7 @@
     "dev": "tsc -w",
     "build": "tsc",
     "smoke": "node test/smoke.mjs",
+    "test:confirm": "node test/confirm.mjs",
     "test": "jest"
   },
   "keywords": [

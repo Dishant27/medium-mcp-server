@@ -24,3 +24,5 @@ jobs:
       # Starts the server over stdio with a placeholder token and checks that
       # it lists its tools. No network calls are made to the Medium API.
       - run: npm run smoke
+      # Checks the confirm-before-publish step against a local fake Medium API.
+      - run: npm run test:confirm
