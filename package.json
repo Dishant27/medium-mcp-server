@@ -7,6 +7,7 @@
     "start": "node dist/index.js",
     "dev": "tsc -w",
     "build": "tsc",
+    "smoke": "node test/smoke.mjs",
     "test": "jest"
   },
   "keywords": [
